@@ -170,7 +170,7 @@ act '1': x = 1 & jump 'end'
       errorCode: 24,
       description: 'Label not found!',
       line: 2,
-      localLine: 2,
+      localLine: 0,
       lineSrc: " X = 1 & JUMP 'end'",
       location: 'test',
     });

@@ -111,8 +111,13 @@ api.watchVariableByKey(
 api.enableDebugMode(): void;
 // disable debug mode
 api.disableDebugMode(): void;
-// get where the engine executes code (e.g. the statement waiting in a dialog), loc is '' when idle
-api.getCurrentState(): { loc: string; actIndex: number; line: number };
+// get where the engine executes code (e.g. the statement waiting in a dialog), loc is '' when idle:
+// { loc, actIndex, line, localLine }, line is the line of the location / action code or the one
+// other code runs from, localLine the line in code run by DYNAMIC, DYNEVAL, the host etc.
+api.getCurrentState(): QspExecutionState;
+// get the entries of the code block that executes there ([] if none), a multiline action runs
+// in the block of the location code it is written in
+api.getCurrentCode(): QspLineInfo[];
 // get name of the current location ($CURLOC), '' if there is none
 api.getCurrentLocation(): string;
 // get list of locations
@@ -237,7 +242,10 @@ Here is the list of currently supported events.
 - `error` - event is triggered whenever error has happened while executing QSP code:
   Arguments:
   1. `errorData` - object containing information about error
-- `debug` - when debug mode is on this event will be fired for every executed string
+- `debug` - when debug mode is on this event will be fired for every executed string, code run by
+  the API (`api.execCode` etc.) included
   Arguments:
-  1. `debugRecord` - object containing current line, location name and action index
+  1. `debugRecord` - the code of the line and where it executes (`api.getCurrentState()`)
   2. `resume` - function to be executed to resume execution
+  Code the listener runs before resuming (e.g. watches) doesn't fire the event again. If the
+  listener restarts the game or loads a save, the interrupted code ends instead of resuming.

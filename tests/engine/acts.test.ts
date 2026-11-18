@@ -266,7 +266,7 @@ end
       errorCode: 17,
       line: 2,
       lineSrc: 'ACT \'test\'',
-      localLine: 2,
+      localLine: 0,
       location: 'test',
     });
     error.mockReset();

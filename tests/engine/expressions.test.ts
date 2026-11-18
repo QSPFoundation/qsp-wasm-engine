@@ -150,7 +150,7 @@ describe('operations', () => {
         errorCode: 12,
         line: 1,
         lineSrc: "RES = '2a' - '1'",
-        localLine: 1,
+        localLine: 0,
         location: 'test',
       });
       error.mockReset();
@@ -198,7 +198,7 @@ describe('operations', () => {
         errorCode: 12,
         line: 1,
         lineSrc: "RES = -'2a'",
-        localLine: 1,
+        localLine: 0,
         location: 'test',
       });
       error.mockReset();
@@ -234,7 +234,7 @@ describe('operations', () => {
         errorCode: 12,
         line: 1,
         lineSrc: "RES = +'2a'",
-        localLine: 1,
+        localLine: 0,
         location: 'test',
       });
       error.mockReset();
@@ -290,7 +290,7 @@ describe('operations', () => {
         errorCode: 12,
         line: 1,
         lineSrc: "RES = '2a' / '1'",
-        localLine: 1,
+        localLine: 0,
         location: 'test',
       });
       error.mockReset();
@@ -304,7 +304,7 @@ describe('operations', () => {
         errorCode: 11,
         line: 1,
         lineSrc: 'RES = 2 / 0',
-        localLine: 1,
+        localLine: 0,
         location: 'test',
       });
       error.mockReset();

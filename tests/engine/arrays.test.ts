@@ -740,7 +740,7 @@ $res = $arr[1,3]
         errorCode: 12,
         line: 7,
         lineSrc: "SORTARR('$a')",
-        localLine: 7,
+        localLine: 0,
         location: 'test',
       });
       error.mockReset();

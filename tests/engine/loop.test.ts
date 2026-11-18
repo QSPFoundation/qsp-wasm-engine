@@ -147,7 +147,7 @@ end
       errorCode: 17,
       line: 2,
       lineSrc: 'LOOP WHILE 0',
-      localLine: 2,
+      localLine: 0,
       location: 'test',
     });
     error.mockReset();

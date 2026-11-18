@@ -2186,6 +2186,7 @@ var _malloc = Module['_malloc'] = makeInvalidEarlyAccess('_malloc');
 var _fflush = makeInvalidEarlyAccess('_fflush');
 var _QSPEnableDebugMode = Module['_QSPEnableDebugMode'] = makeInvalidEarlyAccess('_QSPEnableDebugMode');
 var _QSPGetCurStateData = Module['_QSPGetCurStateData'] = makeInvalidEarlyAccess('_QSPGetCurStateData');
+var _QSPGetCurStateCode = Module['_QSPGetCurStateCode'] = makeInvalidEarlyAccess('_QSPGetCurStateCode');
 var _QSPGetLocationNames = Module['_QSPGetLocationNames'] = makeInvalidEarlyAccess('_QSPGetLocationNames');
 var _QSPGetLocationDesc = Module['_QSPGetLocationDesc'] = makeInvalidEarlyAccess('_QSPGetLocationDesc');
 var _QSPGetLocationActions = Module['_QSPGetLocationActions'] = makeInvalidEarlyAccess('_QSPGetLocationActions');
@@ -2259,6 +2260,7 @@ function assignWasmExports(wasmExports) {
   assert(typeof wasmExports['fflush'] != 'undefined', 'missing Wasm export: fflush');
   assert(typeof wasmExports['QSPEnableDebugMode'] != 'undefined', 'missing Wasm export: QSPEnableDebugMode');
   assert(typeof wasmExports['QSPGetCurStateData'] != 'undefined', 'missing Wasm export: QSPGetCurStateData');
+  assert(typeof wasmExports['QSPGetCurStateCode'] != 'undefined', 'missing Wasm export: QSPGetCurStateCode');
   assert(typeof wasmExports['QSPGetLocationNames'] != 'undefined', 'missing Wasm export: QSPGetLocationNames');
   assert(typeof wasmExports['QSPGetLocationDesc'] != 'undefined', 'missing Wasm export: QSPGetLocationDesc');
   assert(typeof wasmExports['QSPGetLocationActions'] != 'undefined', 'missing Wasm export: QSPGetLocationActions');
@@ -2328,7 +2330,8 @@ function assignWasmExports(wasmExports) {
   _malloc = Module['_malloc'] = createExportWrapper('malloc', wasmExports['malloc'], 1);
   _fflush = createExportWrapper('fflush', wasmExports['fflush'], 1);
   _QSPEnableDebugMode = Module['_QSPEnableDebugMode'] = createExportWrapper('QSPEnableDebugMode', wasmExports['QSPEnableDebugMode'], 1);
-  _QSPGetCurStateData = Module['_QSPGetCurStateData'] = createExportWrapper('QSPGetCurStateData', wasmExports['QSPGetCurStateData'], 3);
+  _QSPGetCurStateData = Module['_QSPGetCurStateData'] = createExportWrapper('QSPGetCurStateData', wasmExports['QSPGetCurStateData'], 4);
+  _QSPGetCurStateCode = Module['_QSPGetCurStateCode'] = createExportWrapper('QSPGetCurStateCode', wasmExports['QSPGetCurStateCode'], 2);
   _QSPGetLocationNames = Module['_QSPGetLocationNames'] = createExportWrapper('QSPGetLocationNames', wasmExports['QSPGetLocationNames'], 2);
   _QSPGetLocationDesc = Module['_QSPGetLocationDesc'] = createExportWrapper('QSPGetLocationDesc', wasmExports['QSPGetLocationDesc'], 2);
   _QSPGetLocationActions = Module['_QSPGetLocationActions'] = createExportWrapper('QSPGetLocationActions', wasmExports['QSPGetLocationActions'], 3);

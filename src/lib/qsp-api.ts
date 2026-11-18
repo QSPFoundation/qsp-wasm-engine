@@ -5,7 +5,7 @@ import {
   QspVariableType,
   QspVariableValue,
 } from '../contracts/api';
-import { QspPanel, QspLineInfo, QspListItem } from '../contracts/common';
+import { QspExecutionState, QspPanel, QspLineInfo, QspListItem } from '../contracts/common';
 import { QspEventKeys, QspEventListeners, QspEvents, QspEventLogger } from '../contracts/events';
 import {
   CharsPtr,
@@ -310,16 +310,24 @@ export class QspAPIImpl implements QspAPI {
     this.module._QSPEnableDebugMode(0);
   }
 
-  getCurrentState(): { loc: string; actIndex: number; line: number } {
-    // the key slot holds the two ints of the state here
+  getCurrentState(): QspExecutionState {
+    // the key slot holds the three ints of the state here
     const actIndexPtr = this.keySlot as number as IntPtr;
     const linePtr = (actIndexPtr + POINTER_SIZE) as number as IntPtr;
-    this.module._QSPGetCurStateData(this.stringSlot, actIndexPtr, linePtr);
+    const localLinePtr = (actIndexPtr + POINTER_SIZE * 2) as number as IntPtr;
+    this.module._QSPGetCurStateData(this.stringSlot, actIndexPtr, linePtr, localLinePtr);
     return {
       loc: readString(this.module, this.stringSlot),
       actIndex: readInt(this.module, actIndexPtr),
       line: readInt(this.module, linePtr),
+      localLine: readInt(this.module, localLinePtr),
     };
+  }
+
+  getCurrentCode(): QspLineInfo[] {
+    return withLinesRead(this.module, this.lists, (lines, bufSize) =>
+      this.module._QSPGetCurStateCode(lines, bufSize),
+    );
   }
 
   getLocationsList(): string[] {
@@ -492,8 +500,8 @@ export class QspAPIImpl implements QspAPI {
 
   private onDebug(code: string): Promise<void> | undefined {
     if (!this.listeners.has('debug')) return undefined;
-    const { loc, line, actIndex } = this.getCurrentState();
-    return new Promise((resolve) => this.emit('debug', { code, loc, line, actIndex }, resolve));
+    const record = { code, ...this.getCurrentState() };
+    return new Promise((resolve) => this.emit('debug', record, resolve));
   }
 
   // Runs an export that executes game code, resolves when the engine finishes it

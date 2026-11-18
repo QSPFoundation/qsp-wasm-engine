@@ -89,7 +89,7 @@ end
       location: 'test',
       actionIndex: -1,
       line: 1,
-      localLine: 1,
+      localLine: 0,
       lineSrc: "WAIT 'sdsd'"
     });
     error.mockReset();
@@ -113,7 +113,7 @@ end
       location: 'test',
       actionIndex: -1,
       line: 1,
-      localLine: 1,
+      localLine: 0,
       lineSrc: "X = RGB('123', '65sd', 56)"
     });
     error.mockReset();

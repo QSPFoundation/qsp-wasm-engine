@@ -1,5 +1,5 @@
 import { QspEvents, QspEventLogger } from './events';
-import { QspLineInfo, QspListItem } from './common';
+import { QspExecutionState, QspLineInfo, QspListItem } from './common';
 
 import type { QspTuple, QspVariableKey, QspVariableValue } from '../qsplib/public/qsp-wasm-module';
 export type { QspTuple, QspVariableKey, QspVariableValue } from '../qsplib/public/qsp-wasm-module';
@@ -69,7 +69,10 @@ export interface QspAPI {
   enableDebugMode(): void;
   disableDebugMode(): void;
   // Where the engine executes code (e.g. the statement waiting in a dialog), loc is '' when idle
-  getCurrentState(): { loc: string; actIndex: number; line: number };
+  getCurrentState(): QspExecutionState;
+  // Entries of the code block that executes there, [] if none (a multiline action runs in the
+  // block of the location code it is written in, find the line by its number)
+  getCurrentCode(): QspLineInfo[];
 
   getLocationsList(): string[];
   getLocationActions(name: string): QspListItem[];
