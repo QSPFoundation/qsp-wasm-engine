@@ -80,7 +80,9 @@ export class QspAPIImpl implements QspAPI {
     this.stringSlot = (this.slots + POINTER_SIZE * 6) as number as StringPtr;
     this.intSlot = (this.slots + POINTER_SIZE * 8) as number as IntPtr;
     this.module.qspHost = this.createHost();
-    this.module._QSPInit(seed ?? Date.now());
+    if (!this.module._QSPInit(seed ?? Date.now())) {
+      throw new Error('QSP engine failed to start: out of memory');
+    }
   }
 
   on<E extends keyof QspEvents>(event: E, listener: QspEvents[E]): void {
@@ -164,11 +166,21 @@ export class QspAPIImpl implements QspAPI {
     return list.map((listener) => listener(...args));
   }
 
-  openGame(data: ArrayBuffer, isNewGame: boolean): Promise<void> {
-    if (isNewGame) this.reset();
+  openGame(data: ArrayBuffer): Promise<void> {
+    this.reset();
     return withBufferWrite(this.module, data, async (ptr, size) => {
-      await this.run('QSPLoadGameWorldFromData', [ptr, size, isNewGame ? 1 : 0]);
+      await this.run('QSPLoadGameWorldFromData', [ptr, size]);
     });
+  }
+
+  includeGame(data: ArrayBuffer): Promise<void> {
+    return withBufferWrite(this.module, data, async (ptr, size) => {
+      await this.run('QSPIncludeGameWorldFromData', [ptr, size]);
+    });
+  }
+
+  removeIncludedGame(): void {
+    this.module._QSPRemoveIncludedGameWorld();
   }
 
   async saveGame(): Promise<ArrayBuffer | null> {
@@ -248,7 +260,10 @@ export class QspAPIImpl implements QspAPI {
   }
 
   private readValue<Name extends string>(name: Name, index: number): QspVariableType<Name> {
-    this.module._QSPGetVarValue(this.getStaticStringPointer(name), index, this.valueSlot, 0);
+    const namePtr = this.getStaticStringPointer(name);
+    if (!this.module._QSPGetVarValue(namePtr, index, this.valueSlot, 0)) {
+      return this.applyTypePrefix(name, undefined);
+    }
     return this.applyTypePrefix(name, readVariant(this.module, this.valueSlot));
   }
 
@@ -261,15 +276,21 @@ export class QspAPIImpl implements QspAPI {
 
   readVariableIndexByKey(name: string, key: QspVariableKey): number {
     const namePtr = this.getStaticStringPointer(name);
-    withVariantWrite(this.module, key, (keyPtr) =>
+    const isFound = withVariantWrite(this.module, key, (keyPtr) =>
       this.module._QSPGetVarIndexByKey(namePtr, keyPtr, this.intSlot),
     );
+    if (!isFound) return -1;
     return readInt(this.module, this.intSlot);
   }
 
   readVariableItem<Name extends string>(name: Name, index: number): QspVariableItem<Name> {
     const namePtr = this.getStaticStringPointer(name);
-    this.module._QSPGetVarValue(namePtr, index, this.valueSlot, this.keySlot);
+    if (!this.module._QSPGetVarValue(namePtr, index, this.valueSlot, this.keySlot)) {
+      return {
+        value: this.applyTypePrefix(name, undefined),
+        key: undefined,
+      } as QspVariableItem<Name>;
+    }
     return {
       value: this.applyTypePrefix(name, readVariant(this.module, this.valueSlot)),
       key: readVariant(this.module, this.keySlot),
@@ -277,7 +298,8 @@ export class QspAPIImpl implements QspAPI {
   }
 
   readVariableSize(name: string): number {
-    this.module._QSPGetVarValuesCount(this.getStaticStringPointer(name), this.intSlot);
+    const namePtr = this.getStaticStringPointer(name);
+    if (!this.module._QSPGetVarValuesCount(namePtr, this.intSlot)) return 0;
     return readInt(this.module, this.intSlot);
   }
 
@@ -454,8 +476,12 @@ export class QspAPIImpl implements QspAPI {
         this.time = now;
         return elapsed;
       },
-      onOpenGame: (path, isNewGame) =>
-        this.ask<void>('open_game', (resolve) => this.emit('open_game', path, isNewGame, resolve)),
+      onOpenGame: (path) =>
+        this.ask<void>('open_game', (resolve) => this.emit('open_game', path, resolve)),
+      onIncludeGame: (path) =>
+        this.ask<void>('include_game', (resolve) => this.emit('include_game', path, resolve)),
+      onRemoveGame: (path) =>
+        this.ask<void>('remove_game', (resolve) => this.emit('remove_game', path, resolve)),
       onOpenGameStatus: (path) =>
         this.ask<void>('load_save', (resolve) => this.emit('load_save', path, resolve)),
       onSaveGameStatus: (path) =>

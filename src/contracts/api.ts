@@ -25,7 +25,14 @@ export interface QspAPI {
   setClock(now: () => number): void;
   version(): string;
   // The calls that execute game code resolve when the engine finishes them
-  openGame(data: ArrayBuffer, isNewGame: boolean): Promise<void>;
+  // Loads a new game, the current game is dropped with its included files
+  openGame(data: ArrayBuffer): Promise<void>;
+  // Adds the locations of the data to the current game. Inside an include_game event they belong to
+  // the file the game asked for (INCLIB, a loaded save) and FREELIB removes them; at any other time
+  // they belong to no file and stay until a new game is opened or removeIncludedGame is called
+  includeGame(data: ArrayBuffer): Promise<void>;
+  // Removes the locations that includeGame added outside an include_game event
+  removeIncludedGame(): void;
   saveGame(): Promise<ArrayBuffer | null>;
   loadSave(data: ArrayBuffer): Promise<void>;
   restartGame(): Promise<void>;

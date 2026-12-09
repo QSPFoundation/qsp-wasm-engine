@@ -81,7 +81,9 @@ export interface QspWasmHost {
   onSystem?(cmd: string): void | Promise<void>;
   onSleep?(msecs: number): void | Promise<void>;
   onGetMSCount?(): number | Promise<number>;
-  onOpenGame?(file: string, isNewGame: boolean): void | Promise<void>;
+  onOpenGame?(file: string): void | Promise<void>;
+  onIncludeGame?(file: string): void | Promise<void>;
+  onRemoveGame?(file: string): void | Promise<void>;
   onInitGame?(isNewGame: boolean): void | Promise<void>;
   onOpenGameStatus?(file: string): void | Promise<void>;
   onSaveGameStatus?(file: string): void | Promise<void>;
@@ -114,7 +116,7 @@ export interface QspWasmModule {
     opts: { async: true },
   ): Promise<number>;
 
-  _QSPInit(seed: number): void;
+  _QSPInit(seed: number): Bool;
   _QSPTerminate(): void;
   _QSPGetVersion(res: StringPtr): void;
   _QSPGetCompiledDateTime(res: StringPtr): void;
@@ -161,7 +163,7 @@ export interface QspWasmModule {
   _QSPGetVarIndexByKey(name: CharsPtr, key: VariantPtr, index: IntPtr): Bool; // index -1 if none
   _QSPGetVarValue(name: CharsPtr, index: number, value: VariantPtr | 0, key: VariantPtr | 0): Bool;
   // Tuple items hold the indices of their names (0 for no name), the names are uppercase
-  _QSPGetNameIndex(name: CharsPtr, toCreate: Bool): number;
+  _QSPGetNameIndex(name: CharsPtr, toIntern: Bool): number;
   _QSPGetName(index: number, res: StringPtr): void;
 
   _QSPExecString(code: CharsPtr, toRefreshUI: Bool): Bool;
@@ -179,7 +181,9 @@ export interface QspWasmModule {
   _QSPGetLastErrorData(res: ErrorPtr): void;
   _QSPGetErrorDesc(errorNum: number, res: StringPtr): void;
 
-  _QSPLoadGameWorldFromData(data: BufferPtr, size: number, isNewGame: Bool): Bool;
+  _QSPLoadGameWorldFromData(data: BufferPtr, size: number): Bool;
+  _QSPIncludeGameWorldFromData(data: BufferPtr, size: number): Bool;
+  _QSPRemoveIncludedGameWorld(): void;
   _QSPSaveGameAsData(buf: BufferPtr, size: IntPtr, toRefreshUI: Bool): Bool; // size: in/out
   _QSPOpenSavedGameFromData(data: BufferPtr, size: number, toRefreshUI: Bool): Bool;
   _QSPRestartGame(toRefreshUI: Bool): Bool;

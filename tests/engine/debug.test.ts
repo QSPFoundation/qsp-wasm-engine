@@ -134,4 +134,35 @@ c = 3
     expect(data).toEqual(['B = 2']);
     expect(api.readVariable('c')).toBeUndefined();
   });
+
+  it('should end the interrupted code when the listener goes to another location', async () => {
+    await loadTestLocations(
+      api,
+      readQsps(`# start
+--- start ---
+
+# test
+b = 2
+c = 3
+--- test ---
+
+# other
+d = 4
+--- other ---`),
+    );
+    const data: string[] = [];
+    api.on('debug', (record, resume) => {
+      data.push(record.code);
+      if (record.code === 'B = 2') api.execCode(`gt 'other'`).then(resume);
+      else resume();
+    });
+    api.enableDebugMode();
+    await api.execLoc('test');
+    api.disableDebugMode();
+    expect(data).toEqual(['B = 2']);
+    expect(api.readVariable('b')).toBeUndefined();
+    expect(api.readVariable('c')).toBeUndefined();
+    expect(api.readVariable('d')).toBe(4);
+    expect(api.getCurrentLocation()).toBe('other');
+  });
 });

@@ -49,6 +49,45 @@ describe('sound', () => {
     expect(statsChanged).toHaveBeenCalledWith('after play');
   });
 
+  test('PLAY errors out while 500 files keep playing', async () => {
+    api.on('play_file', (_file, _volume, resume) => resume());
+    api.on('is_play', (_file, resume) => resume(true));
+    await runTestFile(
+      api,
+      `
+loop local i = 0 while i < 500 step i += 1: play 'sound<<i>>.mp3'
+play 'one-more.mp3'
+x = 1
+`,
+    );
+
+    expect(api.readVariable('x')).toBeUndefined();
+    expect(error).toHaveBeenCalledWith({
+      actionIndex: -1,
+      errorCode: 24,
+      description: "Can't play file!",
+      line: 3,
+      localLine: 0,
+      lineSrc: "PLAY 'one-more.mp3'",
+      location: 'test',
+    });
+    error.mockClear();
+  });
+
+  test('loading a save plays every file of its full playlist', async () => {
+    const onPlay = vi.fn((_file: string, _volume: number, resume: () => void) => resume());
+    api.on('play_file', onPlay);
+    api.on('is_play', (_file, resume) => resume(true));
+    await runTestFile(api, `loop local i = 0 while i < 500 step i += 1: play 'sound<<i>>.mp3'`);
+    const save = await api.saveGame();
+    expect(save).not.toBeNull();
+    onPlay.mockClear();
+
+    await api.loadSave(save as ArrayBuffer);
+    expect(onPlay).toHaveBeenCalledTimes(500);
+    expect(onPlay).toHaveBeenLastCalledWith('sound499.mp3', 100, expect.any(Function));
+  });
+
   test('ISPLAY resolves to playing status', async () => {
     const onIsPlay = vi.fn();
     api.on('is_play', onIsPlay);

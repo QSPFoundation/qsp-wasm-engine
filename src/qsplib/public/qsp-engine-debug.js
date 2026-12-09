@@ -1600,6 +1600,12 @@ async function createWasm() {
 
   
   
+  var _qspWasmHostIncludeGame = (file, bytes) =>
+      qspHostCall('onIncludeGame', () => [UTF16ToString(file, bytes)]);
+  _qspWasmHostIncludeGame.isAsync = true;
+
+  
+  
   var _qspWasmHostInitGame = (isNewGame) => qspHostCall('onInitGame', () => [!!isNewGame]);
   _qspWasmHostInitGame.isAsync = true;
 
@@ -1619,8 +1625,8 @@ async function createWasm() {
 
   
   
-  var _qspWasmHostOpenGame = (file, bytes, isNewGame) =>
-      qspHostCall('onOpenGame', () => [UTF16ToString(file, bytes), !!isNewGame]);
+  var _qspWasmHostOpenGame = (file, bytes) =>
+      qspHostCall('onOpenGame', () => [UTF16ToString(file, bytes)]);
   _qspWasmHostOpenGame.isAsync = true;
 
   
@@ -1640,6 +1646,12 @@ async function createWasm() {
   var _qspWasmHostRefreshInt = (isForced, isNewLoc) =>
       qspHostCall('onRefreshInt', () => [!!isForced, !!isNewLoc]);
   _qspWasmHostRefreshInt.isAsync = true;
+
+  
+  
+  var _qspWasmHostRemoveGame = (file, bytes) =>
+      qspHostCall('onRemoveGame', () => [UTF16ToString(file, bytes)]);
+  _qspWasmHostRemoveGame.isAsync = true;
 
   
   
@@ -2221,6 +2233,8 @@ var _QSPExecUserInput = Module['_QSPExecUserInput'] = makeInvalidEarlyAccess('_Q
 var _QSPGetLastErrorData = Module['_QSPGetLastErrorData'] = makeInvalidEarlyAccess('_QSPGetLastErrorData');
 var _QSPGetErrorDesc = Module['_QSPGetErrorDesc'] = makeInvalidEarlyAccess('_QSPGetErrorDesc');
 var _QSPLoadGameWorldFromData = Module['_QSPLoadGameWorldFromData'] = makeInvalidEarlyAccess('_QSPLoadGameWorldFromData');
+var _QSPIncludeGameWorldFromData = Module['_QSPIncludeGameWorldFromData'] = makeInvalidEarlyAccess('_QSPIncludeGameWorldFromData');
+var _QSPRemoveIncludedGameWorld = Module['_QSPRemoveIncludedGameWorld'] = makeInvalidEarlyAccess('_QSPRemoveIncludedGameWorld');
 var _QSPSaveGameAsData = Module['_QSPSaveGameAsData'] = makeInvalidEarlyAccess('_QSPSaveGameAsData');
 var _QSPOpenSavedGameFromData = Module['_QSPOpenSavedGameFromData'] = makeInvalidEarlyAccess('_QSPOpenSavedGameFromData');
 var _QSPRestartGame = Module['_QSPRestartGame'] = makeInvalidEarlyAccess('_QSPRestartGame');
@@ -2295,6 +2309,8 @@ function assignWasmExports(wasmExports) {
   assert(typeof wasmExports['QSPGetLastErrorData'] != 'undefined', 'missing Wasm export: QSPGetLastErrorData');
   assert(typeof wasmExports['QSPGetErrorDesc'] != 'undefined', 'missing Wasm export: QSPGetErrorDesc');
   assert(typeof wasmExports['QSPLoadGameWorldFromData'] != 'undefined', 'missing Wasm export: QSPLoadGameWorldFromData');
+  assert(typeof wasmExports['QSPIncludeGameWorldFromData'] != 'undefined', 'missing Wasm export: QSPIncludeGameWorldFromData');
+  assert(typeof wasmExports['QSPRemoveIncludedGameWorld'] != 'undefined', 'missing Wasm export: QSPRemoveIncludedGameWorld');
   assert(typeof wasmExports['QSPSaveGameAsData'] != 'undefined', 'missing Wasm export: QSPSaveGameAsData');
   assert(typeof wasmExports['QSPOpenSavedGameFromData'] != 'undefined', 'missing Wasm export: QSPOpenSavedGameFromData');
   assert(typeof wasmExports['QSPRestartGame'] != 'undefined', 'missing Wasm export: QSPRestartGame');
@@ -2365,7 +2381,9 @@ function assignWasmExports(wasmExports) {
   _QSPExecUserInput = Module['_QSPExecUserInput'] = createExportWrapper('QSPExecUserInput', wasmExports['QSPExecUserInput'], 2);
   _QSPGetLastErrorData = Module['_QSPGetLastErrorData'] = createExportWrapper('QSPGetLastErrorData', wasmExports['QSPGetLastErrorData'], 1);
   _QSPGetErrorDesc = Module['_QSPGetErrorDesc'] = createExportWrapper('QSPGetErrorDesc', wasmExports['QSPGetErrorDesc'], 2);
-  _QSPLoadGameWorldFromData = Module['_QSPLoadGameWorldFromData'] = createExportWrapper('QSPLoadGameWorldFromData', wasmExports['QSPLoadGameWorldFromData'], 3);
+  _QSPLoadGameWorldFromData = Module['_QSPLoadGameWorldFromData'] = createExportWrapper('QSPLoadGameWorldFromData', wasmExports['QSPLoadGameWorldFromData'], 2);
+  _QSPIncludeGameWorldFromData = Module['_QSPIncludeGameWorldFromData'] = createExportWrapper('QSPIncludeGameWorldFromData', wasmExports['QSPIncludeGameWorldFromData'], 2);
+  _QSPRemoveIncludedGameWorld = Module['_QSPRemoveIncludedGameWorld'] = createExportWrapper('QSPRemoveIncludedGameWorld', wasmExports['QSPRemoveIncludedGameWorld'], 0);
   _QSPSaveGameAsData = Module['_QSPSaveGameAsData'] = createExportWrapper('QSPSaveGameAsData', wasmExports['QSPSaveGameAsData'], 3);
   _QSPOpenSavedGameFromData = Module['_QSPOpenSavedGameFromData'] = createExportWrapper('QSPOpenSavedGameFromData', wasmExports['QSPOpenSavedGameFromData'], 3);
   _QSPRestartGame = Module['_QSPRestartGame'] = createExportWrapper('QSPRestartGame', wasmExports['QSPRestartGame'], 1);
@@ -2423,6 +2441,8 @@ var wasmImports = {
   /** @export */
   qspWasmHostGetMSCount: _qspWasmHostGetMSCount,
   /** @export */
+  qspWasmHostIncludeGame: _qspWasmHostIncludeGame,
+  /** @export */
   qspWasmHostInitGame: _qspWasmHostInitGame,
   /** @export */
   qspWasmHostInputBox: _qspWasmHostInputBox,
@@ -2436,6 +2456,8 @@ var wasmImports = {
   qspWasmHostPlayFile: _qspWasmHostPlayFile,
   /** @export */
   qspWasmHostRefreshInt: _qspWasmHostRefreshInt,
+  /** @export */
+  qspWasmHostRemoveGame: _qspWasmHostRemoveGame,
   /** @export */
   qspWasmHostSaveGameStatus: _qspWasmHostSaveGameStatus,
   /** @export */

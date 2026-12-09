@@ -20,23 +20,23 @@ export async function prepareApi(seed?: number) {
 
 // Runs the test location to its end
 export async function runTestFile(api: QspAPI, src: string): Promise<void> {
-  await api.openGame(writeQsp(readQsps(prepareTest(src))), true);
+  await api.openGame(writeQsp(readQsps(prepareTest(src))));
   await api.execLoc('test');
 }
 
 // Starts the test location: resolves once it waits for an answer (or ends), done settles at its end
 export async function startTestFile(api: QspAPI, src: string): Promise<{ done: Promise<void> }> {
-  await api.openGame(writeQsp(readQsps(prepareTest(src))), true);
+  await api.openGame(writeQsp(readQsps(prepareTest(src))));
   return { done: api.execLoc('test') };
 }
 
 export function loadTestLocations(api: QspAPI, locations: QspLocation[]): Promise<void> {
   const binary = writeQsp(locations);
-  return api.openGame(binary, true);
+  return api.openGame(binary);
 }
 
 export async function runTestFileWithGoto(api: QspAPI, src: string): Promise<void> {
-  await api.openGame(writeQsp(readQsps(prepareTest(src))), true);
+  await api.openGame(writeQsp(readQsps(prepareTest(src))));
   await api.execCode('gt "test"');
 }
 

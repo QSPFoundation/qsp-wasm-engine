@@ -263,7 +263,7 @@ end
     expect(error).toHaveBeenCalledWith({
       actionIndex: -1,
       description: 'Token [:] not found!',
-      errorCode: 17,
+      errorCode: 18,
       line: 2,
       lineSrc: 'ACT \'test\'',
       localLine: 0,

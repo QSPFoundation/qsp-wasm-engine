@@ -737,7 +737,7 @@ $res = $arr[1,3]
       expect(error).toHaveBeenCalledWith({
         actionIndex: -1,
         description: 'Type mismatch!',
-        errorCode: 12,
+        errorCode: 13,
         line: 7,
         lineSrc: "SORTARR('$a')",
         localLine: 0,

@@ -844,7 +844,7 @@ else
       expect(error).toHaveBeenCalledWith({
         actionIndex: -1,
         description: 'Token [end] not found!',
-        errorCode: 18,
+        errorCode: 19,
         line: 2,
         lineSrc: 'IF ABCD = 3:',
         localLine: 0,
@@ -868,7 +868,7 @@ end
       expect(error).toHaveBeenCalledWith({
         actionIndex: -1,
         description: 'Token [end] not found!',
-        errorCode: 18,
+        errorCode: 19,
         line: 3,
         lineSrc: 'IF ABC <> 3:',
         localLine: 0,
@@ -887,7 +887,7 @@ end
       expect(error).toHaveBeenCalledWith({
         actionIndex: -1,
         description: 'Unknown action!',
-        errorCode: 31,
+        errorCode: 33,
         line: 2,
         lineSrc: 'IF ABCD=3: K1=34 ELSE K1=25 END',
         localLine: 0,
@@ -907,7 +907,7 @@ end
       expect(error).toHaveBeenCalledWith({
         actionIndex: -1,
         description: 'Token [:] not found!',
-        errorCode: 17,
+        errorCode: 18,
         line: 2,
         lineSrc: 'IF 0',
         localLine: 0,
@@ -928,7 +928,7 @@ end
       expect(error).toHaveBeenCalledWith({
         actionIndex: -1,
         description: 'Token [:] not found!',
-        errorCode: 17,
+        errorCode: 18,
         line: 3,
         lineSrc: 'ELSEIF 3',
         localLine: 0,
@@ -949,7 +949,7 @@ end
       expect(error).toHaveBeenCalledWith({
         actionIndex: -1,
         description: 'Token [:] not found!',
-        errorCode: 17,
+        errorCode: 18,
         line: 3,
         lineSrc: 'ELSE IF 3',
         localLine: 0,
