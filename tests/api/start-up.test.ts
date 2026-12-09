@@ -2,7 +2,8 @@ import fs from 'fs';
 import path from 'path';
 import { describe, expect, test, vi } from 'vitest';
 
-// The module factories are wrapped: the real module is created, then its start-up is made to report a failure
+// The module factories are wrapped: the real module is created, then its start-up is made to
+// report a failure
 vi.mock('../../src/qsplib/public/qsp-engine', async (importOriginal) => {
   const actual = await importOriginal<{
     default: (options: unknown) => Promise<Record<string, unknown>>;

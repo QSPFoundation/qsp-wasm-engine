@@ -150,7 +150,7 @@ describe('modules', () => {
     expect(api.getLocationsList()).toEqual(['start', 'test', 'first', 'second']);
   });
 
-  test('includeGame outside a request adds locations that belong to no file', async () => {
+  test('includeGame outside an include_game event adds locations of no file', async () => {
     const onRemove = vi.fn((_path: string, onRemoved: () => void) => onRemoved());
     serveLibs({ '1.qsp': lib('first') });
     api.on('remove_game', onRemove);
@@ -167,9 +167,10 @@ describe('modules', () => {
     expect(api.getLocationsList()).toEqual(['start', 'test', 'extra']);
     await api.loadSave(save as ArrayBuffer);
     expect(api.getLocationsList()).toEqual(['start', 'test', 'extra']);
+    expect(onRemove.mock.calls.map(([path]) => path)).toEqual(['extra', '', '', '']);
   });
 
-  test('removeIncludedGame removes only what was added outside a request', async () => {
+  test('removeIncludedGame removes only what was added outside an event', async () => {
     serveLibs({ '1.qsp': lib('first') });
     await runTestFile(api, `INCLIB '1.qsp'`);
     await api.includeGame(lib('extra'));
@@ -189,7 +190,7 @@ describe('modules', () => {
       await api.includeGame(lib('late'));
       onIncluded();
     });
-    await runTestFile(api, `INCLIB '1.qsp' & $libs = $curlibs`);
+    await runTestFile(api, `INCLIB '1.qsp'`);
 
     expect(api.getLocationsList()).toEqual(['start', 'test', 'late']);
     await api.execCode('FREELIB');

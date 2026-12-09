@@ -255,7 +255,6 @@ Here is the list of currently supported events.
 - `error` - event is triggered whenever error has happened while executing QSP code:
   Arguments:
   1. `errorData` - object containing information about error
-
   Until the next call that executes game code, `api.readVariable*` read the variables the way the
   failed code saw them (its local variables included).
 - `debug` - when debug mode is on this event will be fired for every executed string, code run by
