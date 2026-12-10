@@ -109,12 +109,12 @@ x = 1
     expect(onCloseFile).toHaveBeenCalledWith('test.mp3', expect.any(Function));
   });
 
-  test('CLOSE should not be triggered if no file started playing', async () => {
-    const onCloseFile = vi.fn();
+  test('CLOSE should be triggered even if no file started playing', async () => {
+    const onCloseFile = vi.fn((_file: string, resolve: () => void) => resolve());
     api.on('close_file', onCloseFile);
     await runTestFile(api, `CLOSE 'test.mp3'`);
 
-    expect(onCloseFile).not.toHaveBeenCalled();
+    expect(onCloseFile).toHaveBeenCalledWith('test.mp3', expect.any(Function));
   });
 
   test('CLOSE ALL should trigger stopping sound', async () => {
@@ -126,11 +126,11 @@ x = 1
     expect(onCloseFile).toHaveBeenCalledWith('', expect.any(Function));
   });
 
-  test('CLOSE ALL should not be triggered when no file was played', async () => {
-    const onCloseFile = vi.fn();
+  test('CLOSE ALL should be triggered even when no file was played', async () => {
+    const onCloseFile = vi.fn((_file: string, resolve: () => void) => resolve());
     api.on('close_file', onCloseFile);
     await runTestFile(api, `CLOSE ALL`);
 
-    expect(onCloseFile).not.toHaveBeenCalled();
+    expect(onCloseFile).toHaveBeenCalledWith('', expect.any(Function));
   });
 });

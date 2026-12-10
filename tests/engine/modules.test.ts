@@ -117,6 +117,14 @@ describe('modules', () => {
     expect(api.getLocationsList()).toEqual(['start', 'test', 'other']);
   });
 
+  test('FREELIB tells the host even when no file is included', async () => {
+    const onRemove = vi.fn((_path: string, onRemoved: () => void) => onRemoved());
+    api.on('remove_game', onRemove);
+    await runTestFile(api, `FREELIB '1.qsp' & FREELIB`);
+
+    expect(onRemove.mock.calls.map(([path]) => path)).toEqual(['1.qsp', '']);
+  });
+
   test('restartGame removes the included files and tells the host', async () => {
     const onRemove = vi.fn((_path: string, onRemoved: () => void) => onRemoved());
     serveLibs({ '1.qsp': lib('other') });

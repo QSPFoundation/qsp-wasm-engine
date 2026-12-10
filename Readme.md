@@ -240,9 +240,9 @@ Here is the list of currently supported events.
   1. `path` - path to audio file
   1. `volume` - current volume (if file is already playing should just change its volume)
   1. `callback` - function to be called when player is ready with changes
-- `close_file` - event is triggered when `CLOSE` operator is called in game
+- `close_file` - event is triggered when `CLOSE` operator is called in game, when the game is restarted with `api.restartGame` and when `api.loadSave` starts to restore the playing files of a save
   Arguments:
-  1. `path` - path to audio file (empty string if `CLOSE ALL` was called)
+  1. `path` - path to audio file (empty string if all files are closed)
   1. `callback` - function to be called when player is ready with changes
 - `system_cmd` - event is triggered when `EXEC` operator is called in game
   Arguments:
