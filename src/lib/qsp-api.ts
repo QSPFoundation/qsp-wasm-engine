@@ -21,6 +21,7 @@ import {
 } from '../qsplib/public/qsp-wasm-module';
 import {
   allocListBuffer,
+  allocMemory,
   allocPointer,
   freeListBuffer,
   freePointer,
@@ -73,7 +74,7 @@ export class QspAPIImpl implements QspAPI {
     private module: QspWasmModule,
     seed?: number,
   ) {
-    this.slots = this.module._malloc(POINTER_SIZE * 9);
+    this.slots = allocMemory(this.module, POINTER_SIZE * 9);
     this.lists = allocListBuffer(this.module);
     this.valueSlot = this.slots as number as VariantPtr;
     this.keySlot = (this.slots + POINTER_SIZE * 3) as number as VariantPtr;
@@ -401,12 +402,14 @@ export class QspAPIImpl implements QspAPI {
 
   async calculateNumericExpression(expression: string): Promise<number | null> {
     const resPtr = allocPointer(this.module);
-    const success = await withStringWrite(this.module, expression, (exprPtr) =>
-      this.run('QSPCalculateNumExpression', [exprPtr, resPtr, 1]),
-    );
-    const result = success ? readInt(this.module, resPtr) : null;
-    freePointer(this.module, resPtr);
-    return result;
+    try {
+      const success = await withStringWrite(this.module, expression, (exprPtr) =>
+        this.run('QSPCalculateNumExpression', [exprPtr, resPtr, 1]),
+      );
+      return success ? readInt(this.module, resPtr) : null;
+    } finally {
+      freePointer(this.module, resPtr);
+    }
   }
 
   showWindow(type: number, show: boolean): void {

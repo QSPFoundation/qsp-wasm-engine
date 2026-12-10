@@ -34,6 +34,7 @@ depending on your environment.
 As first argument you need to pass URL of wasm module in browser (you might need to configure your bundler to handle wasm module as URL) or path to wasm module in node.
 `initQspEngine` returns a promise that resolves with API wrapper abstracting away all low level interactions with wasm.
 The promise is rejected if the wasm module can't be loaded or the engine can't start (not enough memory).
+An API call throws an `Error` (an asynchronous one rejects) if there is no memory for its arguments or results.
 The optional second argument `{ seed?: number }` seeds the random numbers of the engine (`Date.now()` by default; only the low 32 bits are used): the same seed gives the same numbers, and restarts continue the sequence.
 
 ## API
