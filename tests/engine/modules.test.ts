@@ -1,5 +1,5 @@
 import { Mock, beforeEach, describe, vi, test, expect, afterEach } from 'vitest';
-import { prepareApi, startTestFile } from '../../src/test-helpers';
+import { prepareApi, runTestFile, startTestFile } from '../../src/test-helpers';
 import { QspAPI } from '../../src/contracts/api';
 import { readQsps, writeQsp } from '@qsp/converters';
 
@@ -17,34 +17,53 @@ describe('modules', () => {
     api?._run_checks();
   });
 
+  const lib = (location: string) => writeQsp(readQsps(`# ${location}\n---`));
+  // Answers INCLIB like a player: adds the file to the game, then lets the engine go on
+  const serveLibs = (libs: Record<string, ArrayBuffer>) => {
+    const onInclude = vi.fn(async (path: string, onIncluded: () => void) => {
+      await api.includeGame(libs[path]);
+      onIncluded();
+    });
+    api.on('include_game', onInclude);
+    return onInclude;
+  };
+
   test('OPENQST', async () => {
     const onOpen = vi.fn();
     api.on('open_game', onOpen);
     const { done } = await startTestFile(api, `x = 1 & OPENQST '1.qsp' & x = 2`);
 
     expect(api.readVariable('x')).toBe(1);
-    expect(onOpen).toHaveBeenCalledWith('1.qsp', true, expect.any(Function));
-    onOpen.mock.calls[0][2]();
+    expect(onOpen).toHaveBeenCalledWith('1.qsp', expect.any(Function));
+    onOpen.mock.calls[0][1]();
     await done;
     expect(api.readVariable('x')).toBe(1);
   });
 
+  test('OPENQST replaces the game and its included files', async () => {
+    serveLibs({ '1.qsp': lib('other') });
+    api.on('open_game', async (_path, onOpened) => {
+      await api.openGame(writeQsp(readQsps(`# start\n---\n# new\n---`)));
+      onOpened();
+    });
+    await runTestFile(api, `INCLIB '1.qsp' & OPENQST '2.qsp'`);
+
+    expect(api.getLocationsList()).toEqual(['start', 'new']);
+  });
+
   test('INCLIB should add module', async () => {
+    const onInclude = vi.fn();
     const onOpen = vi.fn();
+    api.on('include_game', onInclude);
     api.on('open_game', onOpen);
     const { done } = await startTestFile(api, `x = 1 & INCLIB '1.qsp' & x = 2`);
 
     expect(api.readVariable('x')).toBe(1);
-    expect(onOpen).toHaveBeenCalledWith('1.qsp', false, expect.any(Function));
+    expect(onInclude).toHaveBeenCalledWith('1.qsp', expect.any(Function));
+    expect(onOpen).not.toHaveBeenCalled();
 
-    await api.openGame(
-      writeQsp(
-        readQsps(`# other
----`),
-      ),
-      false,
-    );
-    onOpen.mock.calls[0][2]();
+    await api.includeGame(lib('other'));
+    onInclude.mock.calls[0][1]();
     await done;
     await api.execCode(`has_other = loc('other')`);
 
@@ -52,27 +71,156 @@ describe('modules', () => {
     expect(api.readVariable('has_other')).toBe(1);
   });
 
+  test('INCLIB asks for an included file once', async () => {
+    const onInclude = serveLibs({ '1.qsp': lib('other') });
+    await runTestFile(api, `INCLIB '1.qsp' & INCLIB '1.qsp' & l = loc('other')`);
+
+    expect(onInclude).toHaveBeenCalledTimes(1);
+    expect(api.readVariable('l')).toBe(1);
+  });
+
   test('FREELIB', async () => {
-    const onOpen = vi.fn();
-    api.on('open_game', onOpen);
-    const { done } = await startTestFile(api, `l = loc('other') & INCLIB '1.qsp'`);
+    const onRemove = vi.fn((_path: string, onRemoved: () => void) => onRemoved());
+    serveLibs({ '1.qsp': lib('other') });
+    api.on('remove_game', onRemove);
+    await runTestFile(api, `l = loc('other') & INCLIB '1.qsp'`);
 
     expect(api.readVariable('l')).toBe(0);
-    expect(onOpen).toHaveBeenCalledWith('1.qsp', false, expect.any(Function));
-    await api.openGame(
-      writeQsp(
-        readQsps(`# other
----`),
-      ),
-      false,
-    );
-    onOpen.mock.calls[0][2]();
-    await done;
     await api.execCode(`l = loc('other')`);
     expect(api.readVariable('l')).toBe(1);
+    expect(onRemove).not.toHaveBeenCalled();
     await api.execCode('FREELIB');
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    expect(onRemove).toHaveBeenCalledWith('', expect.any(Function));
     await api.execCode(`l = loc('other')`);
     expect(api.readVariable('l')).toBe(0);
+  });
+
+  test('FREELIB with a file removes the locations of that file', async () => {
+    const onRemove = vi.fn((_path: string, onRemoved: () => void) => onRemoved());
+    serveLibs({ '1.qsp': lib('first'), '2.qsp': lib('second') });
+    api.on('remove_game', onRemove);
+    await runTestFile(api, `INCLIB '1.qsp' & INCLIB '2.qsp' & FREELIB '1.qsp'`);
+
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    expect(onRemove).toHaveBeenCalledWith('1.qsp', expect.any(Function));
+    expect(api.getLocationsList()).toEqual(['start', 'test', 'second']);
+  });
+
+  test('FREELIB with an empty name removes nothing', async () => {
+    const onRemove = vi.fn((_path: string, onRemoved: () => void) => onRemoved());
+    serveLibs({ '1.qsp': lib('other') });
+    api.on('remove_game', onRemove);
+    await runTestFile(api, `INCLIB '1.qsp' & FREELIB ''`);
+
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(api.getLocationsList()).toEqual(['start', 'test', 'other']);
+  });
+
+  test('FREELIB tells the host even when no file is included', async () => {
+    const onRemove = vi.fn((_path: string, onRemoved: () => void) => onRemoved());
+    api.on('remove_game', onRemove);
+    await runTestFile(api, `FREELIB '1.qsp' & FREELIB`);
+
+    expect(onRemove.mock.calls.map(([path]) => path)).toEqual(['1.qsp', '']);
+  });
+
+  test('restartGame removes the included files and tells the host', async () => {
+    const onRemove = vi.fn((_path: string, onRemoved: () => void) => onRemoved());
+    serveLibs({ '1.qsp': lib('other') });
+    api.on('remove_game', onRemove);
+    await runTestFile(api, `INCLIB '1.qsp'`);
+    expect(api.getLocationsList()).toEqual(['start', 'test', 'other']);
+
+    await api.restartGame();
+
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    expect(onRemove).toHaveBeenCalledWith('', expect.any(Function));
+    expect(api.getLocationsList()).toEqual(['start', 'test']);
+  });
+
+  test('loading a save includes its files again', async () => {
+    const onRemove = vi.fn((_path: string, onRemoved: () => void) => onRemoved());
+    const onInclude = serveLibs({ '1.qsp': lib('first'), '2.qsp': lib('second') });
+    await runTestFile(api, `INCLIB '1.qsp' & INCLIB '2.qsp'`);
+    const save = await api.saveGame();
+    expect(save).not.toBeNull();
+    await api.execCode('FREELIB');
+    expect(api.getLocationsList()).toEqual(['start', 'test']);
+    onInclude.mockClear();
+    api.on('remove_game', onRemove);
+
+    await api.loadSave(save as ArrayBuffer);
+
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    expect(onRemove).toHaveBeenCalledWith('', expect.any(Function));
+    expect(onInclude.mock.calls.map(([path]) => path)).toEqual(['1.qsp', '2.qsp']);
+    expect(api.getLocationsList()).toEqual(['start', 'test', 'first', 'second']);
+  });
+
+  test('includeGame outside an include_game event adds locations of no file', async () => {
+    const onRemove = vi.fn((_path: string, onRemoved: () => void) => onRemoved());
+    serveLibs({ '1.qsp': lib('first') });
+    api.on('remove_game', onRemove);
+    await runTestFile(api, `INCLIB '1.qsp'`);
+    await api.includeGame(lib('extra'));
+    expect(api.getLocationsList()).toEqual(['start', 'test', 'first', 'extra']);
+
+    await api.execCode(`FREELIB 'extra'`);
+    expect(api.getLocationsList()).toEqual(['start', 'test', 'first', 'extra']);
+    await api.execCode('FREELIB');
+    expect(api.getLocationsList()).toEqual(['start', 'test', 'extra']);
+    const save = await api.saveGame();
+    await api.restartGame();
+    expect(api.getLocationsList()).toEqual(['start', 'test', 'extra']);
+    await api.loadSave(save as ArrayBuffer);
+    expect(api.getLocationsList()).toEqual(['start', 'test', 'extra']);
+    expect(onRemove.mock.calls.map(([path]) => path)).toEqual(['extra', '', '', '']);
+  });
+
+  test('removeIncludedGame removes only what was added outside an event', async () => {
+    serveLibs({ '1.qsp': lib('first') });
+    await runTestFile(api, `INCLIB '1.qsp'`);
+    await api.includeGame(lib('extra'));
+    await api.includeGame(lib('more'));
+
+    api.removeIncludedGame();
+    expect(api.getLocationsList()).toEqual(['start', 'test', 'first']);
+    api.removeIncludedGame();
+    expect(api.getLocationsList()).toEqual(['start', 'test', 'first']);
+    await api.execCode(`FREELIB '1.qsp'`);
+    expect(api.getLocationsList()).toEqual(['start', 'test']);
+  });
+
+  test('a file that was freed while it was being included gets no locations', async () => {
+    api.on('include_game', async (_path, onIncluded) => {
+      await api.execCode(`FREELIB '1.qsp'`);
+      await api.includeGame(lib('late'));
+      onIncluded();
+    });
+    await runTestFile(api, `INCLIB '1.qsp'`);
+
+    expect(api.getLocationsList()).toEqual(['start', 'test', 'late']);
+    await api.execCode('FREELIB');
+    expect(api.getLocationsList()).toEqual(['start', 'test', 'late']);
+    api.removeIncludedGame();
+    expect(api.getLocationsList()).toEqual(['start', 'test']);
+  });
+
+  test('includeGame needs a loaded game', async () => {
+    await api.includeGame(lib('other'));
+
+    expect(error).toHaveBeenCalledWith({
+      actionIndex: -1,
+      description: 'Game not loaded!',
+      errorCode: 17,
+      line: 0,
+      lineSrc: '',
+      localLine: 0,
+      location: '',
+    });
+    error.mockClear();
+    expect(api.getLocationsList()).toEqual([]);
   });
 
   test('SAVEGAME with save name', async () => {

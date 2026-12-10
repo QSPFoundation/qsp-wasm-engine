@@ -33,6 +33,8 @@ const api = await initQspEngine(wasm.buffer);
 depending on your environment.
 As first argument you need to pass URL of wasm module in browser (you might need to configure your bundler to handle wasm module as URL) or path to wasm module in node.
 `initQspEngine` returns a promise that resolves with API wrapper abstracting away all low level interactions with wasm.
+The promise is rejected if the wasm module can't be loaded or the engine can't start (not enough memory).
+An API call throws an `Error` (an asynchronous one rejects) if there is no memory for its arguments or results.
 The optional second argument `{ seed?: number }` seeds the random numbers of the engine (`Date.now()` by default; only the low 32 bits are used): the same seed gives the same numbers, and restarts continue the sequence.
 
 ## API
@@ -44,8 +46,13 @@ api.on(event: string, callback: Function): void;
 api.off(event: string, callback: Function): void;
 // returns current core version
 api.version(): string;
-// loads game or library code into engine
-api.openGame(data: ArrayBuffer, isNewGame: boolean): Promise<void>;
+// loads a new game into engine (the current game is dropped with its included files)
+api.openGame(data: ArrayBuffer): Promise<void>;
+// adds locations of the data to the current game: inside an `include_game` event they belong to the library file the game
+// asked for (`FREELIB` removes them), at any other time they belong to no file and stay until a new game is opened
+api.includeGame(data: ArrayBuffer): Promise<void>;
+// removes the locations that `api.includeGame` added outside an `include_game` event
+api.removeIncludedGame(): void;
 // returns save data representing current game state
 api.saveGame(): Promise<ArrayBuffer | null>;
 // restores game state from save data
@@ -111,8 +118,13 @@ api.watchVariableByKey(
 api.enableDebugMode(): void;
 // disable debug mode
 api.disableDebugMode(): void;
-// get where the engine executes code (e.g. the statement waiting in a dialog), loc is '' when idle
-api.getCurrentState(): { loc: string; actIndex: number; line: number };
+// get where the engine executes code (e.g. the statement waiting in a dialog), loc is '' when idle:
+// { loc, actIndex, line, localLine }, line is the line of the location / action code or the one
+// other code runs from, localLine the line in code run by DYNAMIC, DYNEVAL, the host etc.
+api.getCurrentState(): QspExecutionState;
+// get the entries of the code block that executes there ([] if none), a multiline action runs
+// in the block of the location code it is written in
+api.getCurrentCode(): QspLineInfo[];
 // get name of the current location ($CURLOC), '' if there is none
 api.getCurrentLocation(): string;
 // get list of locations
@@ -200,11 +212,18 @@ Here is the list of currently supported events.
   Arguments:
   1. `type` - type of version to be returned (currently `player` or `platform`)
   1. `callback` - function to be called passing needed version data
-- `open_game` - event is triggered when `OPENQST` or `INCLIB` operator is called in game
+- `open_game` - event is triggered when `OPENQST` operator is called in game
   Arguments:
   1. `path` - path to game file
-  1. `isNewGame` - true for `OPENQST` and false for `INCLIB`
   1. `callback` - function to be called after game data was loaded into engine using `api.openGame`
+- `include_game` - event is triggered when `INCLIB` operator is called in game and, when a save is loaded with `api.loadSave`, for every file that was included when the save was made
+  Arguments:
+  1. `path` - path to library file
+  1. `callback` - function to be called after library data was added to the game using `api.includeGame(data)`
+- `remove_game` - event is triggered when `FREELIB` operator is called in game, when the game is restarted with `api.restartGame` and when `api.loadSave` starts to restore the included files of a save (the engine removes the locations itself)
+  Arguments:
+  1. `path` - path to library file (empty string if all included files are removed)
+  1. `callback` - function to be called when player is ready with changes
 - `save_game` - event is triggered when `SAVEGAME` operator is called in game
   Arguments:
   1. `path` - path where game should be saved (may be empty - it is expected that player asks user to provide this path in such case)
@@ -222,9 +241,9 @@ Here is the list of currently supported events.
   1. `path` - path to audio file
   1. `volume` - current volume (if file is already playing should just change its volume)
   1. `callback` - function to be called when player is ready with changes
-- `close_file` - event is triggered when `CLOSE` operator is called in game
+- `close_file` - event is triggered when `CLOSE` operator is called in game, when the game is restarted with `api.restartGame` and when `api.loadSave` starts to restore the playing files of a save
   Arguments:
-  1. `path` - path to audio file (empty string if `CLOSE ALL` was called)
+  1. `path` - path to audio file (empty string if all files are closed)
   1. `callback` - function to be called when player is ready with changes
 - `system_cmd` - event is triggered when `EXEC` operator is called in game
   Arguments:
@@ -237,7 +256,13 @@ Here is the list of currently supported events.
 - `error` - event is triggered whenever error has happened while executing QSP code:
   Arguments:
   1. `errorData` - object containing information about error
-- `debug` - when debug mode is on this event will be fired for every executed string
+  Until the next call that executes game code, `api.readVariable*` read the variables the way the
+  failed code saw them (its local variables included).
+- `debug` - when debug mode is on this event will be fired for every executed string, code run by
+  the API (`api.execCode` etc.) included
   Arguments:
-  1. `debugRecord` - object containing current line, location name and action index
+  1. `debugRecord` - the code of the line and where it executes (`api.getCurrentState()`)
   2. `resume` - function to be executed to resume execution
+  Code the listener runs before resuming (e.g. watches) doesn't fire the event again. If the
+  listener restarts the game, loads a save or goes to another location (`GOTO`), the interrupted
+  code ends instead of resuming.

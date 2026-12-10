@@ -109,7 +109,7 @@ describe('api', () => {
       expect(error).toHaveBeenCalledWith({
         actionIndex: -1,
         description: 'Unknown action!',
-        errorCode: 31,
+        errorCode: 33,
         line: 0,
         lineSrc: '',
         localLine: 0,
@@ -123,7 +123,7 @@ describe('api', () => {
       expect(error).toHaveBeenCalledWith({
         actionIndex: -1,
         description: 'Unknown action!',
-        errorCode: 31,
+        errorCode: 33,
         line: 0,
         lineSrc: '',
         localLine: 0,
@@ -232,8 +232,8 @@ done = 1`,
     });
 
     it('should get error descriptions', () => {
-      const desc = api.getErrorDescription(11); // QSP_ERR_DIVBYZERO
-      expect(desc).toBe('Division by zero!');
+      expect(api.getErrorDescription(11)).toBe('Out of memory!'); // QSP_ERR_MEMORY
+      expect(api.getErrorDescription(12)).toBe('Division by zero!'); // QSP_ERR_DIVBYZERO
     });
 
     it('should handle window show/hide', () => {

@@ -1,5 +1,5 @@
 import { QspEvents, QspEventLogger } from './events';
-import { QspLineInfo, QspListItem } from './common';
+import { QspExecutionState, QspLineInfo, QspListItem } from './common';
 
 import type { QspTuple, QspVariableKey, QspVariableValue } from '../qsplib/public/qsp-wasm-module';
 export type { QspTuple, QspVariableKey, QspVariableValue } from '../qsplib/public/qsp-wasm-module';
@@ -25,7 +25,14 @@ export interface QspAPI {
   setClock(now: () => number): void;
   version(): string;
   // The calls that execute game code resolve when the engine finishes them
-  openGame(data: ArrayBuffer, isNewGame: boolean): Promise<void>;
+  // Loads a new game, the current game is dropped with its included files
+  openGame(data: ArrayBuffer): Promise<void>;
+  // Adds the locations of the data to the current game. Inside an include_game event they belong to
+  // the file the game asked for (INCLIB, a loaded save) and FREELIB removes them; at any other time
+  // they belong to no file and stay until a new game is opened or removeIncludedGame is called
+  includeGame(data: ArrayBuffer): Promise<void>;
+  // Removes the locations that includeGame added outside an include_game event
+  removeIncludedGame(): void;
   saveGame(): Promise<ArrayBuffer | null>;
   loadSave(data: ArrayBuffer): Promise<void>;
   restartGame(): Promise<void>;
@@ -69,7 +76,10 @@ export interface QspAPI {
   enableDebugMode(): void;
   disableDebugMode(): void;
   // Where the engine executes code (e.g. the statement waiting in a dialog), loc is '' when idle
-  getCurrentState(): { loc: string; actIndex: number; line: number };
+  getCurrentState(): QspExecutionState;
+  // Entries of the code block that executes there, [] if none (a multiline action runs in the
+  // block of the location code it is written in, find the line by its number)
+  getCurrentCode(): QspLineInfo[];
 
   getLocationsList(): string[];
   getLocationActions(name: string): QspListItem[];

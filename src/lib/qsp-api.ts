@@ -5,7 +5,7 @@ import {
   QspVariableType,
   QspVariableValue,
 } from '../contracts/api';
-import { QspPanel, QspLineInfo, QspListItem } from '../contracts/common';
+import { QspExecutionState, QspPanel, QspLineInfo, QspListItem } from '../contracts/common';
 import { QspEventKeys, QspEventListeners, QspEvents, QspEventLogger } from '../contracts/events';
 import {
   CharsPtr,
@@ -21,6 +21,7 @@ import {
 } from '../qsplib/public/qsp-wasm-module';
 import {
   allocListBuffer,
+  allocMemory,
   allocPointer,
   freeListBuffer,
   freePointer,
@@ -73,14 +74,16 @@ export class QspAPIImpl implements QspAPI {
     private module: QspWasmModule,
     seed?: number,
   ) {
-    this.slots = this.module._malloc(POINTER_SIZE * 9);
+    this.slots = allocMemory(this.module, POINTER_SIZE * 9);
     this.lists = allocListBuffer(this.module);
     this.valueSlot = this.slots as number as VariantPtr;
     this.keySlot = (this.slots + POINTER_SIZE * 3) as number as VariantPtr;
     this.stringSlot = (this.slots + POINTER_SIZE * 6) as number as StringPtr;
     this.intSlot = (this.slots + POINTER_SIZE * 8) as number as IntPtr;
     this.module.qspHost = this.createHost();
-    this.module._QSPInit(seed ?? Date.now());
+    if (!this.module._QSPInit(seed ?? Date.now())) {
+      throw new Error('QSP engine failed to start: out of memory');
+    }
   }
 
   on<E extends keyof QspEvents>(event: E, listener: QspEvents[E]): void {
@@ -164,11 +167,21 @@ export class QspAPIImpl implements QspAPI {
     return list.map((listener) => listener(...args));
   }
 
-  openGame(data: ArrayBuffer, isNewGame: boolean): Promise<void> {
-    if (isNewGame) this.reset();
+  openGame(data: ArrayBuffer): Promise<void> {
+    this.reset();
     return withBufferWrite(this.module, data, async (ptr, size) => {
-      await this.run('QSPLoadGameWorldFromData', [ptr, size, isNewGame ? 1 : 0]);
+      await this.run('QSPLoadGameWorldFromData', [ptr, size]);
     });
+  }
+
+  includeGame(data: ArrayBuffer): Promise<void> {
+    return withBufferWrite(this.module, data, async (ptr, size) => {
+      await this.run('QSPIncludeGameWorldFromData', [ptr, size]);
+    });
+  }
+
+  removeIncludedGame(): void {
+    this.module._QSPRemoveIncludedGameWorld();
   }
 
   async saveGame(): Promise<ArrayBuffer | null> {
@@ -248,7 +261,10 @@ export class QspAPIImpl implements QspAPI {
   }
 
   private readValue<Name extends string>(name: Name, index: number): QspVariableType<Name> {
-    this.module._QSPGetVarValue(this.getStaticStringPointer(name), index, this.valueSlot, 0);
+    const namePtr = this.getStaticStringPointer(name);
+    if (!this.module._QSPGetVarValue(namePtr, index, this.valueSlot, 0)) {
+      return this.applyTypePrefix(name, undefined);
+    }
     return this.applyTypePrefix(name, readVariant(this.module, this.valueSlot));
   }
 
@@ -261,15 +277,21 @@ export class QspAPIImpl implements QspAPI {
 
   readVariableIndexByKey(name: string, key: QspVariableKey): number {
     const namePtr = this.getStaticStringPointer(name);
-    withVariantWrite(this.module, key, (keyPtr) =>
+    const isFound = withVariantWrite(this.module, key, (keyPtr) =>
       this.module._QSPGetVarIndexByKey(namePtr, keyPtr, this.intSlot),
     );
+    if (!isFound) return -1;
     return readInt(this.module, this.intSlot);
   }
 
   readVariableItem<Name extends string>(name: Name, index: number): QspVariableItem<Name> {
     const namePtr = this.getStaticStringPointer(name);
-    this.module._QSPGetVarValue(namePtr, index, this.valueSlot, this.keySlot);
+    if (!this.module._QSPGetVarValue(namePtr, index, this.valueSlot, this.keySlot)) {
+      return {
+        value: this.applyTypePrefix(name, undefined),
+        key: undefined,
+      } as QspVariableItem<Name>;
+    }
     return {
       value: this.applyTypePrefix(name, readVariant(this.module, this.valueSlot)),
       key: readVariant(this.module, this.keySlot),
@@ -277,7 +299,8 @@ export class QspAPIImpl implements QspAPI {
   }
 
   readVariableSize(name: string): number {
-    this.module._QSPGetVarValuesCount(this.getStaticStringPointer(name), this.intSlot);
+    const namePtr = this.getStaticStringPointer(name);
+    if (!this.module._QSPGetVarValuesCount(namePtr, this.intSlot)) return 0;
     return readInt(this.module, this.intSlot);
   }
 
@@ -310,16 +333,24 @@ export class QspAPIImpl implements QspAPI {
     this.module._QSPEnableDebugMode(0);
   }
 
-  getCurrentState(): { loc: string; actIndex: number; line: number } {
-    // the key slot holds the two ints of the state here
+  getCurrentState(): QspExecutionState {
+    // the key slot holds the three ints of the state here
     const actIndexPtr = this.keySlot as number as IntPtr;
     const linePtr = (actIndexPtr + POINTER_SIZE) as number as IntPtr;
-    this.module._QSPGetCurStateData(this.stringSlot, actIndexPtr, linePtr);
+    const localLinePtr = (actIndexPtr + POINTER_SIZE * 2) as number as IntPtr;
+    this.module._QSPGetCurStateData(this.stringSlot, actIndexPtr, linePtr, localLinePtr);
     return {
       loc: readString(this.module, this.stringSlot),
       actIndex: readInt(this.module, actIndexPtr),
       line: readInt(this.module, linePtr),
+      localLine: readInt(this.module, localLinePtr),
     };
+  }
+
+  getCurrentCode(): QspLineInfo[] {
+    return withLinesRead(this.module, this.lists, (lines, bufSize) =>
+      this.module._QSPGetCurStateCode(lines, bufSize),
+    );
   }
 
   getLocationsList(): string[] {
@@ -371,12 +402,14 @@ export class QspAPIImpl implements QspAPI {
 
   async calculateNumericExpression(expression: string): Promise<number | null> {
     const resPtr = allocPointer(this.module);
-    const success = await withStringWrite(this.module, expression, (exprPtr) =>
-      this.run('QSPCalculateNumExpression', [exprPtr, resPtr, 1]),
-    );
-    const result = success ? readInt(this.module, resPtr) : null;
-    freePointer(this.module, resPtr);
-    return result;
+    try {
+      const success = await withStringWrite(this.module, expression, (exprPtr) =>
+        this.run('QSPCalculateNumExpression', [exprPtr, resPtr, 1]),
+      );
+      return success ? readInt(this.module, resPtr) : null;
+    } finally {
+      freePointer(this.module, resPtr);
+    }
   }
 
   showWindow(type: number, show: boolean): void {
@@ -446,8 +479,12 @@ export class QspAPIImpl implements QspAPI {
         this.time = now;
         return elapsed;
       },
-      onOpenGame: (path, isNewGame) =>
-        this.ask<void>('open_game', (resolve) => this.emit('open_game', path, isNewGame, resolve)),
+      onOpenGame: (path) =>
+        this.ask<void>('open_game', (resolve) => this.emit('open_game', path, resolve)),
+      onIncludeGame: (path) =>
+        this.ask<void>('include_game', (resolve) => this.emit('include_game', path, resolve)),
+      onRemoveGame: (path) =>
+        this.ask<void>('remove_game', (resolve) => this.emit('remove_game', path, resolve)),
       onOpenGameStatus: (path) =>
         this.ask<void>('load_save', (resolve) => this.emit('load_save', path, resolve)),
       onSaveGameStatus: (path) =>
@@ -492,8 +529,8 @@ export class QspAPIImpl implements QspAPI {
 
   private onDebug(code: string): Promise<void> | undefined {
     if (!this.listeners.has('debug')) return undefined;
-    const { loc, line, actIndex } = this.getCurrentState();
-    return new Promise((resolve) => this.emit('debug', { code, loc, line, actIndex }, resolve));
+    const record = { code, ...this.getCurrentState() };
+    return new Promise((resolve) => this.emit('debug', record, resolve));
   }
 
   // Runs an export that executes game code, resolves when the engine finishes it

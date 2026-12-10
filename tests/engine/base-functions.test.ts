@@ -133,10 +133,10 @@ $cloc = $CURLOC`,
       expect(error).toHaveBeenCalledWith({
         actionIndex: -1,
         description: 'Type mismatch!',
-        errorCode: 12,
+        errorCode: 13,
         line: 1,
         lineSrc: "$B[0] = 'a' & B[1] = 1 & RES = MAX('b')",
-        localLine: 1,
+        localLine: 0,
         location: 'test',
       });
       error.mockReset();
@@ -205,10 +205,10 @@ $cloc = $CURLOC`,
       expect(error).toHaveBeenCalledWith({
         actionIndex: -1,
         description: 'Type mismatch!',
-        errorCode: 12,
+        errorCode: 13,
         line: 1,
         lineSrc: "$B[0] = 'a' & B[1] = 1 & RES = MIN('b')",
-        localLine: 1,
+        localLine: 0,
         location: 'test',
       });
       error.mockReset();

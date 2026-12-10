@@ -5,7 +5,7 @@
 # Without a path the sources are cloned from GitHub (QSP_REF selects a branch, tag or commit)
 set -e
 
-QSP_REF="${QSP_REF:-40b391498e4ff3e11ce251bc782dff8fa8eab364}" # engine commit used by this version
+QSP_REF="${QSP_REF:-bf0c02c23f208a67a897c46885aa083469251efc}" # engine commit used by this version
 BUILD_DIR="$(pwd)/src/qsplib/build"
 TARGET="$(pwd)/src/qsplib/public"
 

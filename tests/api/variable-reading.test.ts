@@ -21,6 +21,16 @@ describe('API variable reading with QSP features', () => {
 
     expect(api.readVariable('test')).toBe(254);
   });
+  it('should read variables the way the failed code saw them until the next call', async () => {
+    await runTestFile(api, `q = 1`);
+    await api.execCode(`local q = 5 & q = 1 / 0`);
+
+    expect(error).toHaveBeenCalledTimes(1);
+    error.mockClear();
+    expect(api.readVariable('q')).toBe(5);
+    await api.execCode(`z = 1`);
+    expect(api.readVariable('q')).toBe(1);
+  });
   it('should read numeric variable by index', async () => {
     await runTestFile(api, `test[2] = 254`);
 

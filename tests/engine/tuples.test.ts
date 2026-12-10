@@ -1,6 +1,6 @@
 import { Mock, beforeEach, describe, vi, test, expect, afterEach } from 'vitest';
 import { prepareApi, runTestFile, startTestFile } from '../../src/test-helpers';
-import { QspAPI } from '../../src/contracts/api';
+import { QspAPI, QspTuple } from '../../src/contracts/api';
 
 describe('tuples', () => {
   let api: QspAPI;
@@ -437,6 +437,36 @@ $a, $b = func('other')
     });
   });
 
+  describe('functions called without brackets', () => {
+    test('a function with a text argument inside a tuple', async () => {
+      await runTestFile(api, `%a = [len 'abc', 2]`);
+      expect(api.readVariable('%a')).toEqual([3, 2]);
+    });
+
+    test('a function with a type prefix, and one as a field value', async () => {
+      await runTestFile(api, `%a = [$ucase 'abc', n: len 'abcd']`);
+
+      const a = api.readVariable('%a') as QspTuple;
+      expect([...a]).toEqual(['ABC', 4]);
+      expect(a.names).toEqual([undefined, 'N']);
+    });
+
+    test('a name that is not a function is an unknown action, as outside a tuple', async () => {
+      await runTestFile(api, `%a = [abc 'x']`);
+
+      expect(error).toHaveBeenCalledWith({
+        actionIndex: -1,
+        description: 'Unknown action!',
+        errorCode: 33,
+        line: 1,
+        lineSrc: `%A = [ABC 'x']`,
+        localLine: 0,
+        location: 'test',
+      });
+      error.mockReset();
+    });
+  });
+
   test('it errors out on more than 20 elements', async () => {
     await runTestFile(
       api,
@@ -448,11 +478,11 @@ $a, $b = func('other')
     expect(error).toHaveBeenCalledWith({
       actionIndex: -1,
       description: "Incorrect arguments count!",
-      errorCode: 32,
+      errorCode: 34,
       line: 2,
       lineSrc:
         '%A = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21"]',
-      localLine: 2,
+      localLine: 0,
       location: 'test',
     });
     error.mockReset();

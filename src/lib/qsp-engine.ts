@@ -7,11 +7,7 @@ export function initQspEngine(
   wasmBinary: ArrayBufferView | ArrayBuffer,
   options?: { seed?: number },
 ): Promise<QspAPI> {
-  return new Promise((resolve) => {
-    createQspModule({
-      wasmBinary,
-    }).then((moduleWasm) => {
-      resolve(new QspAPIImpl(moduleWasm, options?.seed));
-    });
-  });
+  return createQspModule({ wasmBinary }).then(
+    (moduleWasm) => new QspAPIImpl(moduleWasm, options?.seed),
+  );
 }

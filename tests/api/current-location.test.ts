@@ -2,6 +2,7 @@ import { Mock, beforeEach, describe, vi, test, expect, afterEach } from 'vitest'
 import { readQsps } from '@qsp/converters';
 import { loadTestLocations, prepareApi, runTestFile } from '../../src/test-helpers';
 import { QspAPI } from '../../src/contracts/api';
+import { QspExecutionState, QspLineInfo } from '../../src/contracts/common';
 
 describe('current location and state', () => {
   let api: QspAPI;
@@ -52,7 +53,40 @@ msg 'in helper'
       close();
     });
     await runTestFile(api, `x = 1\nmsg 'hi'`);
-    expect(state).toEqual({ loc: 'test', actIndex: -1, line: 2 });
-    expect(api.getCurrentState().loc).toBe('');
+    expect(state).toEqual({ loc: 'test', actIndex: -1, line: 2, localLine: 0 });
+    expect(api.getCurrentState()).toEqual({ loc: '', actIndex: -1, line: 0, localLine: 0 });
+  });
+
+  test('getCurrentState numbers the lines of dynamic code and host code apart', async () => {
+    const states: QspExecutionState[] = [];
+    api.on('msg', (_text, close) => {
+      states.push(api.getCurrentState());
+      close();
+    });
+    await runTestFile(api, `x = 1\ndynamic {y = 2\nmsg 'hi'}`);
+    await api.execCode(`z = 3 & msg 'hi'`);
+    expect(states).toEqual([
+      { loc: 'test', actIndex: -1, line: 2, localLine: 2 },
+      { loc: '', actIndex: -1, line: 0, localLine: 1 },
+    ]);
+  });
+
+  test('getCurrentCode returns the code waiting in a dialog', async () => {
+    const codes: QspLineInfo[][] = [];
+    api.on('msg', (_text, close) => {
+      codes.push(api.getCurrentCode());
+      close();
+    });
+    await runTestFile(api, `x = 1\nmsg 'hi'\ndynamic {y = 2\nmsg 'hi'}`);
+    await api.execCode(`z = 3 & msg 'hi'`);
+    expect(codes).toEqual([
+      api.getLocationCode('test'),
+      [
+        { line: 1, code: 'Y = 2' },
+        { line: 2, code: "MSG 'hi'" },
+      ],
+      [{ line: 1, code: "Z = 3 & MSG 'hi'" }],
+    ]);
+    expect(api.getCurrentCode()).toEqual([]);
   });
 });
