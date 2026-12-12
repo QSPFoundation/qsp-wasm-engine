@@ -97,7 +97,9 @@ api.readVariableItem(name: string, index: number): { value: QspVariableValue; ke
 api.clearCache(): void;
 // reads size of some variable
 api.readVariableSize(name: string): number;
-// allows to subscribe to variable changes (main intention is to watch UI related variables)
+// allows to subscribe to variable changes (main intention is to watch UI related variables);
+// the callback gets the value at once and then on the refreshes of the interface, so not after
+// a failed call and not for the calls a debug listener makes
 api.watchVariable(
     name: string,
     callback: (value: QspVariableValue) => void
@@ -257,12 +259,15 @@ Here is the list of currently supported events.
   Arguments:
   1. `errorData` - object containing information about error
   Until the next call that executes game code, `api.readVariable*` read the variables the way the
-  failed code saw them (its local variables included).
+  failed code saw them (its local variables included). A watcher added in that time starts from
+  such a value.
 - `debug` - when debug mode is on this event will be fired for every executed string, code run by
   the API (`api.execCode` etc.) included
   Arguments:
   1. `debugRecord` - the code of the line and where it executes (`api.getCurrentState()`)
   2. `resume` - function to be executed to resume execution
-  Code the listener runs before resuming (e.g. watches) doesn't fire the event again. If the
-  listener restarts the game, loads a save or goes to another location (`GOTO`), the interrupted
-  code ends instead of resuming.
+  The event isn't fired for code run inside another event (a listener calling the API, an API
+  call made while a dialog is open): the engine can't wait there. So code the listener runs
+  before resuming (e.g. watches) doesn't fire the event again; it doesn't call the variable
+  watchers either. If the listener restarts the game, loads a save or goes to another location
+  (`GOTO`), the interrupted code ends instead of resuming.

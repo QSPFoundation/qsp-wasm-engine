@@ -109,6 +109,25 @@ describe('debug', () => {
     expect(api.readVariable('b')).toBe(2);
   });
 
+  it('should not report the code run inside another event', async () => {
+    const data: string[] = [];
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    api.on('debug', (record, resume) => {
+      data.push(record.code);
+      resume();
+    });
+    api.on('msg', (_text, closed) => {
+      api.execCode('shown = 1').then(closed);
+    });
+    api.enableDebugMode();
+    await runTestFile(api, `msg 'text'\nb = 2`);
+    api.disableDebugMode();
+    expect(data).toEqual(["MSG 'text'", 'B = 2']);
+    expect(api.readVariable('shown')).toBe(1);
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
   it('should end the interrupted code when a save is loaded in the debugger', async () => {
     await loadTestLocations(
       api,

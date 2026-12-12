@@ -51,6 +51,8 @@ const MAX_STRING_RESULT_LENGTH = 32 * 1024; // 64 KB
 export class QspAPIImpl implements QspAPI {
   private listeners = new Map<QspEventKeys, QspEventListeners[]>();
   private variableWatchers = new Set<() => void>();
+  // The engine waits for a debug listener, the refreshes of its calls don't reach the watchers
+  private isInDebugger = false;
   // Values read with useCache, cleared whenever the engine may have run code (exec, notify, reset)
   private variableValues = new Map<string, QspVariableValue>();
   private eventLogger: QspEventLogger | null = null;
@@ -524,13 +526,22 @@ export class QspAPIImpl implements QspAPI {
       );
       this.emit('objects_changed', objects);
     }
-    setTimeout(() => this.reportWatched(), 0);
+    if (!this.isInDebugger) this.reportWatched();
   }
 
   private onDebug(code: string): Promise<void> | undefined {
     if (!this.listeners.has('debug')) return undefined;
+    return this.waitForDebugger(code);
+  }
+
+  private async waitForDebugger(code: string): Promise<void> {
     const record = { code, ...this.getCurrentState() };
-    return new Promise((resolve) => this.emit('debug', record, resolve));
+    this.isInDebugger = true;
+    try {
+      await new Promise<void>((resolve) => this.emit('debug', record, resolve));
+    } finally {
+      this.isInDebugger = false;
+    }
   }
 
   // Runs an export that executes game code, resolves when the engine finishes it
@@ -538,7 +549,9 @@ export class QspAPIImpl implements QspAPI {
   private async exec(name: QspExportName, args: number[]): Promise<number> {
     const types = args.map(() => 'number' as const);
     this.clearCache();
-    const result = await this.module.ccall(name, 'number', types, args, { async: true });
+    const pending = this.module.ccall(name, 'number', types, args, { async: true });
+    this.clearCache(); // the engine has finished or waits for the host
+    const result = await pending;
     this.clearCache();
     return result;
   }
@@ -596,6 +609,7 @@ export class QspAPIImpl implements QspAPI {
   }
 
   private reportWatched() {
+    this.clearCache(); // a refresh can come without an event
     for (const updater of this.variableWatchers.values()) {
       updater();
     }
