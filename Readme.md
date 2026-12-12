@@ -52,7 +52,7 @@ api.openGame(data: ArrayBuffer): Promise<void>;
 // asked for (`FREELIB` removes them), at any other time they belong to no file and stay until a new game is opened
 api.includeGame(data: ArrayBuffer): Promise<void>;
 // removes the locations that `api.includeGame` added outside an `include_game` event
-api.removeIncludedGame(): void;
+api.removeIncludedGame(): Promise<void>;
 // returns save data representing current game state
 api.saveGame(): Promise<ArrayBuffer | null>;
 // restores game state from save data

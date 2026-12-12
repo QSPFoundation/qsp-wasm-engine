@@ -32,7 +32,7 @@ export interface QspAPI {
   // they belong to no file and stay until a new game is opened or removeIncludedGame is called
   includeGame(data: ArrayBuffer): Promise<void>;
   // Removes the locations that includeGame added outside an include_game event
-  removeIncludedGame(): void;
+  removeIncludedGame(): Promise<void>;
   saveGame(): Promise<ArrayBuffer | null>;
   loadSave(data: ArrayBuffer): Promise<void>;
   restartGame(): Promise<void>;

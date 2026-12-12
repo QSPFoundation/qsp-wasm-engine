@@ -182,8 +182,8 @@ export class QspAPIImpl implements QspAPI {
     });
   }
 
-  removeIncludedGame(): void {
-    this.module._QSPRemoveIncludedGameWorld();
+  async removeIncludedGame(): Promise<void> {
+    await this.exec('QSPRemoveIncludedGameWorld', []);
   }
 
   async saveGame(): Promise<ArrayBuffer | null> {

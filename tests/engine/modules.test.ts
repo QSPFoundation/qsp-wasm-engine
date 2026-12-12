@@ -184,9 +184,9 @@ describe('modules', () => {
     await api.includeGame(lib('extra'));
     await api.includeGame(lib('more'));
 
-    api.removeIncludedGame();
+    await api.removeIncludedGame();
     expect(api.getLocationsList()).toEqual(['start', 'test', 'first']);
-    api.removeIncludedGame();
+    await api.removeIncludedGame();
     expect(api.getLocationsList()).toEqual(['start', 'test', 'first']);
     await api.execCode(`FREELIB '1.qsp'`);
     expect(api.getLocationsList()).toEqual(['start', 'test']);
@@ -203,8 +203,31 @@ describe('modules', () => {
     expect(api.getLocationsList()).toEqual(['start', 'test', 'late']);
     await api.execCode('FREELIB');
     expect(api.getLocationsList()).toEqual(['start', 'test', 'late']);
-    api.removeIncludedGame();
+    await api.removeIncludedGame();
     expect(api.getLocationsList()).toEqual(['start', 'test']);
+  });
+
+  test('removeIncludedGame clears the variable cache', async () => {
+    await runTestFile(api, `q = 1`);
+    await api.execCode('local q = 5 & q = 1 / 0');
+    expect(error).toHaveBeenCalledTimes(1);
+    error.mockClear();
+    expect(api.readVariable('q', true)).toBe(5);
+
+    await api.removeIncludedGame();
+    expect(api.readVariable('q', true)).toBe(1);
+  });
+
+  test('the code of a location removed by the host goes on', async () => {
+    api.on('msg', (_text, closed) => {
+      api.removeIncludedGame().then(closed);
+    });
+    await runTestFile(api, `x = 0`);
+    await api.includeGame(writeQsp(readQsps(`# extra\nlocal a = 5\nmsg 'text'\nx = a + 1\n---`)));
+    await api.execCode(`gs 'extra'`);
+
+    expect(api.getLocationsList()).toEqual(['start', 'test']);
+    expect(api.readVariable('x')).toBe(6);
   });
 
   test('includeGame needs a loaded game', async () => {
