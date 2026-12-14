@@ -1,5 +1,6 @@
 import { Mock, beforeEach, describe, vi, it, expect, afterEach } from 'vitest';
-import { delay, prepareApi, runTestFile } from '../../src/test-helpers';
+import { readQsps } from '@qsp/converters';
+import { delay, loadTestLocations, prepareApi, runTestFile } from '../../src/test-helpers';
 import { QspAPI } from '../../src/contracts/api';
 import { QspPanel } from '../../src/contracts/common';
 
@@ -69,6 +70,194 @@ describe('api', () => {
     expect(watchVariables).toHaveBeenCalledWith('ab');
   });
 
+  describe('variable watchers', () => {
+    const openGameWithLocal = async () => {
+      await loadTestLocations(
+        api,
+        readQsps(`# start
+q = 1 & g = 1
+--- start ---
+
+# test
+local q = 5
+x = 2
+x = 3
+--- test ---`),
+      );
+      await api.restartGame();
+    };
+
+    it('should not refresh or call the watchers when a call fails', async () => {
+      await runTestFile(api, `q = 1`);
+      const mainChanged = vi.fn();
+      const watcher = vi.fn();
+      api.on('main_changed', mainChanged);
+      api.watchVariable('q', watcher);
+      watcher.mockClear();
+
+      await api.execCode(`*pl 'text' & local q = 5 & q = 1 / 0`);
+      await delay(10);
+      expect(error).toHaveBeenCalledTimes(1);
+      error.mockClear();
+      expect(mainChanged).not.toHaveBeenCalled();
+      expect(watcher).not.toHaveBeenCalled();
+      expect(api.readVariable('q')).toBe(5); // the failed code's local stays readable
+    });
+
+    it('should report the change of a call, not a local of the failed call after it', async () => {
+      await runTestFile(api, `q = 1`);
+      const seen: unknown[] = [];
+      api.watchVariable('q', (value) => seen.push(value));
+
+      await api.execCode('q = 2');
+      await api.execCode('local q = 5 & q = 1 / 0');
+      await delay(10);
+      expect(error).toHaveBeenCalledTimes(1);
+      error.mockClear();
+      expect(seen).toEqual([1, 2]);
+
+      await api.execCode('x = 1');
+      await delay(10);
+      expect(seen).toEqual([1, 2]);
+    });
+
+    it('should report every refresh, also the last one that emits no event', async () => {
+      await runTestFile(api, `q = 1`);
+      const seen: unknown[] = [];
+      api.watchVariable('q', (value) => seen.push(value));
+
+      await api.execCode('q = 2 & refint & q = 3');
+      expect(seen).toEqual([1, 2, 3]);
+    });
+
+    it('should not serve a value cached during a call after the call has returned', async () => {
+      await runTestFile(api, `q = 1`);
+      api.watchVariable('q', () => undefined);
+
+      const done = api.execCode('q = 2 & refint & q = 3 & x = 1 / 0');
+      expect(api.readVariable('q', true)).toBe(3);
+      await done;
+      expect(error).toHaveBeenCalledTimes(1);
+      error.mockClear();
+    });
+
+    it('should not call the watchers for the calls a debug listener makes', async () => {
+      await openGameWithLocal();
+      const seen: string[] = [];
+      let seenAtStop: string[] = [];
+      api.watchVariable('q', (value) => seen.push(`q=${value}`));
+      api.watchVariable('g', (value) => seen.push(`g=${value}`));
+      api.on('debug', (record, resume) => {
+        if (record.code === 'X = 2') {
+          api
+            .calculateNumericExpression('q + 1')
+            .then(() => api.execCode('g = 2'))
+            .then(() => api.execCode('local g = 8 & g = 1 / 0'))
+            .then(() => api.calculateNumericExpression('g'))
+            .then(() => delay(5))
+            .then(() => {
+              seenAtStop = [...seen];
+              resume();
+            });
+        } else {
+          resume();
+        }
+      });
+
+      api.enableDebugMode();
+      await api.execLoc('test');
+      api.disableDebugMode();
+      await delay(10);
+      expect(error).toHaveBeenCalledTimes(1);
+      error.mockClear();
+      expect(seenAtStop).toEqual(['q=1', 'g=1']);
+      // the change the debugger made arrives with the refresh of the game
+      expect(seen).toEqual(['q=1', 'g=1', 'g=2']);
+    });
+
+    it('should not call the watchers for a call the listener makes after resume', async () => {
+      await openGameWithLocal();
+      const seen: string[] = [];
+      api.watchVariable('q', (value) => seen.push(`q=${value}`));
+      api.watchVariable('g', (value) => seen.push(`g=${value}`));
+      api.on('debug', (record, resume) => {
+        resume();
+        if (record.code === 'X = 2') api.execCode('g = 2'); // the engine hasn't resumed yet
+      });
+
+      api.enableDebugMode();
+      await api.execLoc('test');
+      api.disableDebugMode();
+      expect(seen).toEqual(['q=1', 'g=1', 'g=2']);
+    });
+
+    it('should call the watchers again after a debug listener has thrown', async () => {
+      await runTestFile(api, `q = 1`);
+      const seen: unknown[] = [];
+      api.watchVariable('q', (value) => seen.push(value));
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      api.on('debug', () => {
+        throw new Error('listener failed');
+      });
+
+      api.enableDebugMode();
+      await api.execCode('q = 2');
+      api.disableDebugMode();
+      consoleError.mockRestore();
+      await api.execCode('q = 3');
+      expect(seen).toEqual([1, 2, 3]);
+    });
+
+    it('should not call the watchers for code run inside a call of the debugger', async () => {
+      await openGameWithLocal();
+      const seen: string[] = [];
+      let seenAtStop: string[] = [];
+      let isTextShown = false;
+      api.watchVariable('q', (value) => seen.push(`q=${value}`));
+      api.watchVariable('g', (value) => seen.push(`g=${value}`));
+      api.on('main_changed', () => {
+        if (isTextShown) return;
+        isTextShown = true;
+        api.execCode('g = 2');
+      });
+      api.on('debug', (record, resume) => {
+        if (record.code === 'X = 2') {
+          api.execCode(`*pl 'text'`).then(() => {
+            seenAtStop = [...seen];
+            resume();
+          });
+        } else {
+          resume();
+        }
+      });
+
+      api.enableDebugMode();
+      await api.execLoc('test');
+      api.disableDebugMode();
+      expect(seenAtStop).toEqual(['q=1', 'g=1']);
+      expect(seen).toEqual(['q=1', 'g=1', 'g=2']);
+    });
+
+    it('should call the watchers for code run from a dialog in debug mode', async () => {
+      await runTestFile(api, `q = 1`);
+      const seen: unknown[] = [];
+      let seenInDialog: unknown[] = [];
+      api.watchVariable('q', (value) => seen.push(value));
+      api.on('debug', (_record, resume) => resume());
+      api.on('msg', (_text, resolve) => {
+        api.execCode('q = 2').then(() => {
+          seenInDialog = [...seen];
+          resolve();
+        });
+      });
+
+      api.enableDebugMode();
+      await api.execCode(`msg 'm'`);
+      api.disableDebugMode();
+      expect(seenInDialog).toEqual([1, 2]);
+    });
+  });
+
   describe('expression evaluation', () => {
     beforeEach(async () => {
       await runTestFile(api, `
@@ -109,7 +298,7 @@ describe('api', () => {
       expect(error).toHaveBeenCalledWith({
         actionIndex: -1,
         description: 'Unknown action!',
-        errorCode: 31,
+        errorCode: 33,
         line: 0,
         lineSrc: '',
         localLine: 0,
@@ -123,7 +312,7 @@ describe('api', () => {
       expect(error).toHaveBeenCalledWith({
         actionIndex: -1,
         description: 'Unknown action!',
-        errorCode: 31,
+        errorCode: 33,
         line: 0,
         lineSrc: '',
         localLine: 0,
@@ -232,8 +421,8 @@ done = 1`,
     });
 
     it('should get error descriptions', () => {
-      const desc = api.getErrorDescription(11); // QSP_ERR_DIVBYZERO
-      expect(desc).toBe('Division by zero!');
+      expect(api.getErrorDescription(11)).toBe('Out of memory!'); // QSP_ERR_MEMORY
+      expect(api.getErrorDescription(12)).toBe('Division by zero!'); // QSP_ERR_DIVBYZERO
     });
 
     it('should handle window show/hide', () => {

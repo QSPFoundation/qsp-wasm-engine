@@ -16,7 +16,10 @@ export type QspEvents = {
   wait: (ms: number, onComplete: () => void) => void;
   timer: (ms: number) => void;
   view: (path: string) => void;
-  open_game: (path: string, isNewGame: boolean, onOpened: () => void) => void;
+  open_game: (path: string, onOpened: () => void) => void;
+  include_game: (path: string, onIncluded: () => void) => void;
+  // path is '' when all included files are removed
+  remove_game: (path: string, onRemoved: () => void) => void;
   save_game: (path: string, onSaved: () => void) => void;
   load_save: (path: string, onLoaded: () => void) => void;
   is_play: (file: string, onResult: (result: boolean) => void) => void;

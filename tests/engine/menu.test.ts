@@ -1,5 +1,5 @@
 import { Mock, beforeEach, describe, vi, test, expect, afterEach } from 'vitest';
-import { prepareApi, startTestFile } from '../../src/test-helpers';
+import { prepareApi, runTestFile, startTestFile } from '../../src/test-helpers';
 import { QspAPI } from '../../src/contracts/api';
 
 describe('menu', () => {
@@ -120,6 +120,30 @@ menu '$stone'
     );
     menu.mock.calls[0][1](-1);
     await done;
+  });
+
+  test('MENU without a count errors out on more than 100 items', async () => {
+    await runTestFile(
+      api,
+      `
+loop local i = 0 while i < 101 step i += 1: $items[] = 'Item <<i>>:loc'
+menu '$items'
+x = 1
+`,
+    );
+
+    expect(menu).not.toHaveBeenCalled();
+    expect(api.readVariable('x')).toBeUndefined();
+    expect(error).toHaveBeenCalledWith({
+      actionIndex: -1,
+      errorCode: 23,
+      description: "Can't add menu item!",
+      line: 3,
+      localLine: 0,
+      lineSrc: "MENU '$items'",
+      location: 'test',
+    });
+    error.mockClear();
   });
 
   test('MENU should support separator as -:-', async () => {

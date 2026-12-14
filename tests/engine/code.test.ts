@@ -84,12 +84,12 @@ end
   test('statement argument cant be converted to number', async () => {
     await runTestFile(api, ` wait 'sdsd' `);
     expect(error).toHaveBeenCalledWith({
-      errorCode: 12,
+      errorCode: 13,
       description: 'Type mismatch!',
       location: 'test',
       actionIndex: -1,
       line: 1,
-      localLine: 1,
+      localLine: 0,
       lineSrc: "WAIT 'sdsd'"
     });
     error.mockReset();
@@ -108,12 +108,12 @@ end
   test('function argument cant be converted to number', async () => {
     await runTestFile(api, ` x = rgb('123', '65sd', 56) `);
     expect(error).toHaveBeenCalledWith({
-      errorCode: 12,
+      errorCode: 13,
       description: 'Type mismatch!',
       location: 'test',
       actionIndex: -1,
       line: 1,
-      localLine: 1,
+      localLine: 0,
       lineSrc: "X = RGB('123', '65sd', 56)"
     });
     error.mockReset();

@@ -14,9 +14,14 @@ export enum QspPanel {
   VIEW = 32,
 }
 
-export interface DebugRecord {
+// Where the engine executes code
+export interface QspExecutionState {
+  loc: string; // location of the line, '' if none
+  actIndex: number; // base action of the line, -1 if none
+  line: number; // line of the location / action code, or the one other code runs from (0 if none)
+  localLine: number; // line in the code run by DYNAMIC, DYNEVAL, the host etc., 0 for location code
+}
+
+export interface DebugRecord extends QspExecutionState {
   code: string;
-  loc: string;
-  line: number;
-  actIndex: number;
 }
