@@ -1,6 +1,6 @@
 {
   "name": "@qsp/wasm-engine",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "type": "module",
   "description": "QSP code in WASM",
   "source": "src/index.ts",
